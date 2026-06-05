@@ -1,0 +1,11 @@
+.DS_Store
+build/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+WindowDressing.xcodeproj/
+xcuserdata/
+*.xcuserstate
+*.dSYM.zip
+.swiftpm/
+.build/

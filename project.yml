@@ -1,0 +1,47 @@
+name: WindowDressing
+options:
+  bundleIdPrefix: com.omeros
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  WindowDressing:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/WindowDressing
+    resources:
+      - path: Resources/Assets.xcassets
+    info:
+      path: Resources/Info.plist
+      properties:
+        LSUIElement: true
+        LSMinimumSystemVersion: "14.0"
+        NSAccessibilityUsageDescription: >-
+          Window Dressing reads window positions and titles from other apps
+          so it can show per-window CPU labels and identify the window you
+          click on with the inspector hotkey.
+        NSAppleEventsUsageDescription: >-
+          Window Dressing uses Apple events only to identify which application
+          owns the window under the cursor when you use the inspector hotkey.
+        CFBundleName: WindowDressing
+        CFBundleDisplayName: Window Dressing
+        CFBundleShortVersionString: "0.1"
+        CFBundleVersion: "1"
+        NSHumanReadableCopyright: ""
+    settings:
+      base:
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Automatic
+        PRODUCT_BUNDLE_IDENTIFIER: com.omeros.windowdressing
+        PRODUCT_NAME: WindowDressing
+        COMBINE_HIDPI_IMAGES: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        SWIFT_STRICT_CONCURRENCY: minimal
