@@ -43,6 +43,38 @@ On first launch you'll be prompted to grant **Accessibility** access in
 System Settings → Privacy & Security → Accessibility. The per-window labels
 and the inspector hotkey both require it. Edge bars do not.
 
+### Running from the command line
+
+`open` detaches the app, which is fine for daily use. When you want the
+app attached to a terminal (to stream stdout/stderr for debugging), run
+the binary inside the bundle directly:
+
+```sh
+./build/Build/Products/Release/WindowDressing.app/Contents/MacOS/WindowDressing
+```
+
+Because WindowDressing is a menu-bar agent (no Dock icon, no main
+window), it produces no terminal output on its own — this form is only
+useful once you've added `print` / `os_log` calls, or want to see crash
+tracebacks.
+
+Other useful one-liners:
+
+```sh
+# Build + launch in one shot (Debug config, faster incremental builds)
+xcodegen generate && \
+xcodebuild -project WindowDressing.xcodeproj -scheme WindowDressing \
+           -configuration Debug -derivedDataPath build \
+           CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO build && \
+open build/Build/Products/Debug/WindowDressing.app
+
+# Kill a running instance (menu-bar apps have no Cmd-Q by default)
+pkill -x WindowDressing
+
+# Tail unified-log output emitted by the app
+log stream --predicate 'process == "WindowDressing"' --level debug
+```
+
 ## Configuration
 
 Click the menu-bar icon (`▮`) and choose **Settings…**:
