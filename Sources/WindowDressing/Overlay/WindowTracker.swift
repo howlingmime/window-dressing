@@ -1,20 +1,12 @@
 import AppKit
 import ApplicationServices
 
-/// Private API that returns the CGWindowID for an AX window element. Used by
-/// every major macOS window-manager (yabai, Hammerspoon, Rectangle, …) and is
-/// the only practical way to identify the same window across AX polls — each
-/// `AXUIElementCopyAttributeValue` call returns a freshly-bridged element
-/// whose Swift `ObjectIdentifier` is different every time, so we need the
-/// underlying CG window number.
+/// Private API that returns the CGWindowID for an AX window element. The only
+/// practical way to identify the same window across AX polls.
 @_silgen_name("_AXUIElementGetWindow")
 private func _AXUIElementGetWindow(_ element: AXUIElement,
                                    _ windowID: UnsafeMutablePointer<CGWindowID>) -> AXError
 
-/// Enumerates on-screen windows of foreground apps via the Accessibility API.
-/// We poll every ~0.5s rather than installing AX observers — observers are
-/// finicky across apps that don't fully participate, and polling 0.5s is
-/// cheap enough for a window-dressing utility.
 @MainActor
 final class WindowTracker {
     struct TrackedWindow: Identifiable, Hashable {
@@ -22,8 +14,11 @@ final class WindowTracker {
         let pid: pid_t
         let appName: String
         let title: String
-        /// Screen-coordinate frame in *AX coordinates* (origin = top-left of primary display).
         let axFrame: CGRect
+        let isMain: Bool
+        let isFullscreen: Bool
+        /// Visible window count for the owning app at the time of enumeration.
+        let appWindowCount: Int
     }
 
     struct WindowKey: Hashable {
@@ -37,7 +32,6 @@ final class WindowTracker {
             $0.activationPolicy == .regular && !$0.isTerminated && $0.processIdentifier > 0
         }
         for app in apps {
-            // Skip ourselves to avoid recursive labels
             if app.processIdentifier == ProcessInfo.processInfo.processIdentifier { continue }
             let axApp = AXUIElementCreateApplication(app.processIdentifier)
             var winsValue: CFTypeRef?
@@ -45,19 +39,36 @@ final class WindowTracker {
                 continue
             }
             guard let wins = winsValue as? [AXUIElement] else { continue }
+
+            // Identify the main window for this app (if any), so the manager
+            // can drop "extra" windows when the user chooses main-only mode.
+            var mainWinID: CGWindowID? = nil
+            var mainRef: CFTypeRef?
+            if AXUIElementCopyAttributeValue(axApp, kAXMainWindowAttribute as CFString, &mainRef) == .success,
+               let mainEl = mainRef as! AXUIElement? {
+                var id: CGWindowID = 0
+                if _AXUIElementGetWindow(mainEl, &id) == .success { mainWinID = id }
+            }
+
+            var visibleForApp: [(WindowKey, pid_t, String, String, CGRect, Bool, Bool)] = []
             for win in wins {
                 guard let frame = axFrame(of: win) else { continue }
-                // Skip tiny / off-screen / minimized windows
                 if frame.width < 80 || frame.height < 40 { continue }
                 if isMinimized(win) { continue }
                 guard let cgID = cgWindowID(of: win) else { continue }
                 let title = axString(win, kAXTitleAttribute) ?? ""
                 let key = WindowKey(pid: app.processIdentifier, windowID: cgID)
-                out.append(TrackedWindow(id: key,
-                                         pid: app.processIdentifier,
-                                         appName: app.localizedName ?? "App",
-                                         title: title,
-                                         axFrame: frame))
+                let main = (cgID == mainWinID)
+                let fs = isFullscreen(win)
+                visibleForApp.append((key, app.processIdentifier, app.localizedName ?? "App", title, frame, main, fs))
+            }
+
+            let count = visibleForApp.count
+            for tup in visibleForApp {
+                out.append(TrackedWindow(id: tup.0, pid: tup.1, appName: tup.2,
+                                         title: tup.3, axFrame: tup.4,
+                                         isMain: tup.5, isFullscreen: tup.6,
+                                         appWindowCount: count))
             }
         }
         return out
@@ -71,17 +82,24 @@ final class WindowTracker {
         return nil
     }
 
-    private func cgWindowID(of el: AXUIElement) -> CGWindowID? {
-        var id: CGWindowID = 0
-        let err = _AXUIElementGetWindow(el, &id)
-        return err == .success ? id : nil
-    }
-
     private func isMinimized(_ el: AXUIElement) -> Bool {
         var v: CFTypeRef?
         guard AXUIElementCopyAttributeValue(el, kAXMinimizedAttribute as CFString, &v) == .success
         else { return false }
         return (v as? Bool) ?? false
+    }
+
+    private func isFullscreen(_ el: AXUIElement) -> Bool {
+        var v: CFTypeRef?
+        // kAXFullScreenAttribute is "AXFullScreen" — undocumented but stable
+        guard AXUIElementCopyAttributeValue(el, "AXFullScreen" as CFString, &v) == .success
+        else { return false }
+        return (v as? Bool) ?? false
+    }
+
+    private func cgWindowID(of el: AXUIElement) -> CGWindowID? {
+        var id: CGWindowID = 0
+        return _AXUIElementGetWindow(el, &id) == .success ? id : nil
     }
 
     private func axFrame(of window: AXUIElement) -> CGRect? {
@@ -93,7 +111,6 @@ final class WindowTracker {
 
         var pos = CGPoint.zero
         var size = CGSize.zero
-        // Force-cast to AXValueRef and decode
         let posVal = posValue as! AXValue
         let sizeVal = sizeValue as! AXValue
         AXValueGetValue(posVal, .cgPoint, &pos)
@@ -103,9 +120,6 @@ final class WindowTracker {
 }
 
 extension WindowTracker {
-    /// AX coordinates use top-left origin on the primary screen.
-    /// AppKit window/screen coordinates use bottom-left origin on the primary screen.
-    /// This converts an AX frame to AppKit screen coordinates.
     static func appKitFrame(fromAX axFrame: CGRect) -> CGRect {
         guard let primary = NSScreen.screens.first else { return axFrame }
         let primaryHeight = primary.frame.height

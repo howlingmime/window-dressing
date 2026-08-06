@@ -66,6 +66,9 @@ struct HUDView: View {
             if let proj = claude.snapshot.sessionProject {
                 row("Project", proj)
             }
+            if let model = claude.snapshot.activeModel {
+                row("Model", model)
+            }
             row("Messages",   "\(claude.snapshot.sessionMessages)")
             row("Tool calls", "\(claude.snapshot.sessionToolCalls)")
             row("Input",      formatTokens(claude.snapshot.sessionInput))
@@ -73,6 +76,13 @@ struct HUDView: View {
             row("Cache W",    formatTokens(claude.snapshot.sessionCacheCreate))
             row("Output",     formatTokens(claude.snapshot.sessionOutput))
             row("Total",      formatTokens(claude.snapshot.totalTokens))
+            if settings.showTokenRate {
+                row("In tok/s",  String(format: "%.0f", claude.snapshot.inputTokensPerSec))
+                row("Out tok/s", String(format: "%.0f", claude.snapshot.outputTokensPerSec))
+            }
+            if settings.showCostEstimate {
+                row("Est. cost", String(format: "$%.4f", claude.snapshot.sessionCostUSD))
+            }
 
             Divider().background(settings.foregroundColor.opacity(0.3))
 
@@ -80,6 +90,9 @@ struct HUDView: View {
             row("Sessions",   "\(claude.snapshot.todaySessions)")
             row("Messages",   "\(claude.snapshot.todayMessages)")
             row("Tool calls", "\(claude.snapshot.todayToolCalls)")
+            if settings.showCostEstimate {
+                row("Spend", String(format: "$%.2f", claude.snapshot.todayCostUSD))
+            }
         }
         .padding(12)
         .frame(width: 320, alignment: .leading)
